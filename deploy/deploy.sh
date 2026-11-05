@@ -102,3 +102,8 @@ docker run -dit \
     -e RDCLI_LOG_LEVEL=debug \
     -p ${HOST_PORT}:${CONTAINER_PORT} \
     ${IMAGE_NAME}:${IMAGE_VERSION}
+
+echo "start tail container log"
+
+docker logs -f "$CONTAINER_NAME"
+
