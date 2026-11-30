@@ -174,6 +174,15 @@ if [[ -n "$PIP_DOWNLOAD_DIR_VAL" ]]; then
 fi
 echo ""
 
+# ---- 清理根目录历史导出产物（docker build 前，避免大 tar 进入 build context） ----
+# 只删项目根目录一层（-maxdepth 1）。子目录里的依赖包（deploy/node-*.tar.xz 等
+# Dockerfile 需要）不受影响。
+echo "[prebuild] 清理根目录历史导出产物 (*.tar / *.tar.gz)"
+find "$PROJECT_ROOT" -maxdepth 1 -type f \
+  \( -name '*.tar' -o -name '*.tar.gz' \) \
+  -delete -print || true
+echo ""
+
 # ---- Docker build args -----------------------------------------------------
 DOCKER_BUILD_ARGS=()
 if [[ -n "$HTTP_PROXY_VAL" || -n "$HTTPS_PROXY_VAL" ]]; then
@@ -319,6 +328,46 @@ echo ""
 echo "=== 清理 dangling 镜像 ==="
 docker image prune -f --filter "dangling=true" || true
 
+# ---- Export image to tar + tar.gz ----
+# 输出到项目根目录，命名：rd-cli.<version>.<timestamp>.tar(.gz)
+TAR_BASENAME="${IMAGE_NAME}.${TAG_VERSION}"
+TAR_OUT_DIR="$PROJECT_ROOT"
+EXPORT_TS="$(date +%Y%m%d%H%M%S)"
+TAR_FILE="$TAR_OUT_DIR/${TAR_BASENAME}.${EXPORT_TS}.tar"
+TAR_GZ_FILE="${TAR_FILE}.gz"
+
+echo ""
+echo "=== 导出 Docker 镜像 ==="
+echo "[export] 清理历史 docker image 导出文件 (${IMAGE_NAME}.${TAG_VERSION}.*.tar / .tar.gz)"
+find "$TAR_OUT_DIR" -maxdepth 1 -type f \
+  \( -name "${IMAGE_NAME}.${TAG_VERSION}.*.tar.gz" -o -name "${IMAGE_NAME}.${TAG_VERSION}.*.tar" \) \
+  -delete -print || true
+
+echo "[export] docker save ${FULL_TAG} -> ${TAR_FILE}"
+docker save "${FULL_TAG}" -o "$TAR_FILE"
+ls -lh "$TAR_FILE"
+
+echo "[export] 生成 tar.gz"
+gzip -f "$TAR_FILE"
+ls -lh "$TAR_GZ_FILE"
+
+# ---- 打包部署文件（server 部署必需，不含 build.sh/Dockerfile） ----
+# deploy.sh 依赖 package.json 读版本号。
+BUILD_DEPLOY_BASENAME="${IMAGE_NAME}-deploy-config.${TAG_VERSION}"
+BUILD_DEPLOY_FILE="$TAR_OUT_DIR/${BUILD_DEPLOY_BASENAME}.${EXPORT_TS}.tar.gz"
+
+echo ""
+echo "=== 打包部署文件 ==="
+echo "[build-pkg] 清理历史部署包 (${IMAGE_NAME}-deploy-config.*.tar.gz)"
+find "$TAR_OUT_DIR" -maxdepth 1 -type f -name "${IMAGE_NAME}-deploy-config.*.tar.gz" -delete -print || true
+
+echo "[build-pkg] tar -czf -> ${BUILD_DEPLOY_FILE}"
+tar -czf "$BUILD_DEPLOY_FILE" \
+  -C "$PROJECT_ROOT" \
+  deploy/deploy.sh \
+  package.json
+ls -lh "$BUILD_DEPLOY_FILE"
+
 BUILD_ELAPSED=$(( SECONDS - BUILD_START ))
 echo "============================================"
 echo " Build complete: ${FULL_TAG}"
@@ -328,4 +377,7 @@ echo ""
 echo "Run with:"
 echo ""
 echo "  ./deploy.sh"
+echo ""
+echo " 镜像归档: ${TAR_GZ_FILE}"
+echo " 部署包:   ${BUILD_DEPLOY_FILE}"
 echo ""
