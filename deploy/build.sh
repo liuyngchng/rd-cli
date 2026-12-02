@@ -365,6 +365,7 @@ echo "[build-pkg] tar -czf -> ${BUILD_DEPLOY_FILE}"
 tar -czf "$BUILD_DEPLOY_FILE" \
   -C "$PROJECT_ROOT" \
   deploy/deploy.sh \
+  deploy/deploy-host.sh \
   package.json
 ls -lh "$BUILD_DEPLOY_FILE"
 
