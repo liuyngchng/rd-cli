@@ -59,8 +59,99 @@ PUBLIC_HOST="$(detect_host_ip)"
 #   - api-gate 在其它机器：改为 http://<那台机器IP>:16005
 ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-http://127.0.0.1:16005}"
 
+# ── 遥测域名屏蔽（host 模式无法用 --add-host，需写宿主机 /etc/hosts） ──
+# host 模式容器复用宿主机 /etc/hosts（已验证），故把遥测域名指向本机环回即可。
+# 用标记块包裹，幂等可重复执行；写前备份，便于回滚。
+BLOCK_BEGIN="# ==== rd-cli telemetry block BEGIN (do not edit) ===="
+BLOCK_END="# ==== rd-cli telemetry block END ===="
+
+TELEMETRY_HOSTS=(
+    api.anthropic.com
+    api-staging.anthropic.com
+    anthropic.com
+    www.anthropic.com
+    claude.ai
+    claude.com
+    platform.claude.com
+    mcp-proxy.anthropic.com
+    downloads.claude.ai
+    code.claude.com
+    docs.anthropic.com
+    status.anthropic.com
+    status.claude.com
+    support.anthropic.com
+    support.claude.com
+    api.datadoghq.com
+    browser-intake-us5-datadoghq.com
+    http-intake.logs.us5.datadoghq.com
+    mcp.amplitude.com
+    mcp.intercom.com
+    mcp.sentry.dev
+    telemetry.googleapis.com
+    microsoft365.mcp.claude.com
+    slack.mcp.claude.com
+)
+
+ensure_telemetry_hosts() {
+    [ -f /etc/hosts ] || { echo "warn: /etc/hosts 不存在，跳过遥测域名屏蔽"; return 0; }
+
+    if grep -qF "$BLOCK_BEGIN" /etc/hosts 2>/dev/null; then
+        echo "宿主机 /etc/hosts 已存在遥测屏蔽块，跳过"
+        return 0
+    fi
+
+    local tmpfile
+    tmpfile="$(mktemp)"
+    {
+        echo "$BLOCK_BEGIN"
+        for d in "${TELEMETRY_HOSTS[@]}"; do
+            echo "127.0.0.1 $d"
+            echo "::1       $d"
+        done
+        echo "$BLOCK_END"
+    } > "$tmpfile"
+
+    local as_root=true
+    if [ "$(id -u)" -eq 0 ]; then
+        echo "当前为 root 用户，直接写入宿主机 /etc/hosts（遥测域名屏蔽，共 ${#TELEMETRY_HOSTS[@]} 个域名）"
+    else
+        echo "warn: host 模式容器复用宿主机 /etc/hosts，--add-host 不可用。"
+        echo "warn: 为屏蔽遥测域名（与网桥模式一致），需向宿主机 /etc/hosts 写入 ${#TELEMETRY_HOSTS[@]} 个域名指向 127.0.0.1/::1。"
+        if [ -t 0 ]; then
+            read -r -p "  是否用 sudo 写入宿主机 /etc/hosts？[y/N]: " ANS
+        else
+            ANS="${ANS:-N}"
+        fi
+        case "${ANS:-}" in
+            y|Y|yes|YES)
+                echo "请在 sudo 提示中输入密码以写入 /etc/hosts"
+                sudo -v || { echo "warn: sudo 验证失败，跳过 /etc/hosts 写入"; rm -f "$tmpfile"; return 0; }
+                as_root=false
+                ;;
+            *)
+                echo "warn: 已跳过宿主机 /etc/hosts 写入（遥测域名屏蔽不生效，仅靠应用层开关）"
+                rm -f "$tmpfile"
+                return 0
+                ;;
+        esac
+    fi
+
+    local backup="/etc/hosts.bak.$(date +%Y%m%d%H%M%S)"
+    if [ "$as_root" = true ]; then
+        cp -a /etc/hosts "$backup"
+        cat "$tmpfile" >> /etc/hosts
+    else
+        sudo cp -a /etc/hosts "$backup"
+        sudo tee -a /etc/hosts < "$tmpfile" > /dev/null
+    fi
+    rm -f "$tmpfile"
+    echo "已写入宿主机 /etc/hosts（备份: $backup）"
+}
+
 echo 'stop current container'
 docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+
+ensure_telemetry_hosts
 
 echo 'start container (--network host)'
 docker run -dit \
