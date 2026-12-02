@@ -18,6 +18,10 @@ IMAGE_NAME="${IMAGE_NAME:-rd-cli}"
 # 容器名，同时也是 llm_net 网络内其它容器解析该服务时使用的 DNS 名。
 CONTAINER_NAME=rd-cli
 
+# 自定义 llm_net 子网（避开 Docker 默认 172.* 段；可用环境变量覆盖，如 LLM_NET_SUBNET=11.235.0.0/16）
+LLM_NET_SUBNET="${LLM_NET_SUBNET:-11.234.0.0/16}"
+LLM_NET_GATEWAY="${LLM_NET_GATEWAY:-11.234.0.1}"
+
 # 宿主机端口映射（host_port:container_port）。下方 PUBLIC_PORT 与 HOST_PORT 保持一致，
 # 容器日志才能给出容器外可访问的 URL。
 HOST_PORT=19004
@@ -73,7 +77,21 @@ echo 'stop current container'
 docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
 
 echo 'ensure network llm_net exists'
-docker network create llm_net 2>/dev/null || true
+if docker network inspect llm_net >/dev/null 2>&1; then
+    # 检查已有网桥 subnet 是否与期望一致，避免旧网桥（默认 172.x）被复用
+    current_subnet=$(docker network inspect llm_net --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null)
+    if [ "$current_subnet" != "$LLM_NET_SUBNET" ]; then
+        echo "错误：检测到 llm_net 网桥 subnet 为 $current_subnet，需要重建为 $LLM_NET_SUBNET"
+        echo "请先 docker rm -f 相关容器，然后 docker network rm llm_net，再重新部署"
+        exit 1
+    fi
+else
+    docker network create \
+        --driver bridge \
+        --subnet="$LLM_NET_SUBNET" \
+        --gateway="$LLM_NET_GATEWAY" \
+        llm_net
+fi
 
 echo 'start container'
 # 构建 --add-host 参数数组（每个域名同时封 IPv4 和 IPv6）
