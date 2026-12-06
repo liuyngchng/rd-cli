@@ -208,7 +208,7 @@ npx electron-builder --projectDir .desktop-build/desktop-app --linux deb
 
 ### Docker 部署（Linux 服务器）
 
-项目根目录提供 `deploy/deploy.sh` 一键部署脚本。
+项目根目录提供 `deploy/deploy.sh` 一键部署脚本，以及 `deploy/build.sh`（构建镜像）、`deploy/delivery.sh`（导出镜像 + 打包部署文件）。
 
 **前置注意**：容器内进程以 uid=1000 运行。若服务器当前用户 uid 不是 1000，每次部署需按顺序执行：
 
@@ -226,6 +226,15 @@ docker restart my_rd-cli
 ```
 
 > 首次部署时目录尚不存在，第 1 步可跳过。后续每次重跑都需要这三步循环。
+
+`deploy.sh` 会自动创建（或复用）共享网桥 `llm_net`，**默认网段由 Docker 自动分配**（172.x）。如需固定网段，用命令行参数或环境变量（各服务需保持同一网段）：
+
+```bash
+./deploy/deploy.sh --subnet=11.234.0.0/16 --gateway=11.234.0.1
+# 或：LLM_NET_SUBNET=11.234.0.0/16 LLM_NET_GATEWAY=11.234.0.1 ./deploy/deploy.sh
+```
+
+查看完整用法：`./deploy/deploy.sh --help`。
 
 ### 用户管理
 
