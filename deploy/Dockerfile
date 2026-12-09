@@ -231,6 +231,6 @@ ENV RDCLI_HTTPS_CERT=/home/rdcli/.rdcli-certs/cert.pem \
 # Runtime
 # ---------------------------------------------------------------------------
 WORKDIR /home/rdcli/workspace
-EXPOSE 3001
+EXPOSE 19004
 
 CMD ["/home/rdcli/.npm-global/bin/rdcli"]

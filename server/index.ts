@@ -171,7 +171,7 @@ app.use(
 // CORS: restrict origins when configured, otherwise allow local dev origins.
 const corsOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
-  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3001', 'http://127.0.0.1:3001'];
+  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:19004', 'http://127.0.0.1:19004'];
 
 app.use(cors({
   origin: corsOrigins,
@@ -343,7 +343,7 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
   });
 });
 
-const SERVER_PORT = Number.parseInt(process.env.SERVER_PORT || '3001', 10);
+const SERVER_PORT = Number.parseInt(process.env.SERVER_PORT || '19004', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const SERVER_PROTOCOL = httpsOptions ? 'https' : 'http';
 const VITE_PORT = process.env.VITE_PORT || 5173;

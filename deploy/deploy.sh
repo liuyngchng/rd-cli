@@ -70,8 +70,9 @@ fi
 
 # 宿主机端口映射（host_port:container_port）。下方 PUBLIC_PORT 与 HOST_PORT 保持一致，
 # 容器日志才能给出容器外可访问的 URL。
+# 容器内服务端口与宿主机端口统一为 19004（通过 SERVER_PORT 环境变量传入）。
 HOST_PORT=19004
-CONTAINER_PORT=3001
+CONTAINER_PORT=19004
 
 # 阻断容器内直连 Claude Code 官方/遥测域名，全部指向本地环回。
 # API 请求已通过 ANTHROPIC_BASE_URL 走 llm_net 内的 api_adapter_g_app 代理，不受影响；
@@ -164,6 +165,7 @@ docker run -dit \
     -w /home/rdcli/workspace \
     -e PUBLIC_HOST="$PUBLIC_HOST" \
     -e PUBLIC_PORT="$HOST_PORT" \
+    -e SERVER_PORT="$CONTAINER_PORT" \
     -e CONTAINER_NAME="$CONTAINER_NAME" \
     -e ANTHROPIC_BASE_URL=http://api-gate:16005 \
     -e ANTHROPIC_AUTH_TOKEN=sk-12345 \
